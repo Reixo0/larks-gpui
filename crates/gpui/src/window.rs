@@ -7123,6 +7123,10 @@ impl Window {
         if !self.touch_prediction_enabled {
             event.predicted_position = None;
         }
+        // Raw touches go to element listeners first, every finger with its
+        // id; hit-testing stays the listener's (the pointer does not move).
+        cx.propagate_event = true;
+        self.dispatch_mouse_event(&event, cx);
         let recognized_gestures = self.touch_gestures.handle_event(&event);
         if event.phase == crate::TouchPhase::Started
             && let Some(touch_drag) = self.touch_gestures.offer_touch_drag(event.id)

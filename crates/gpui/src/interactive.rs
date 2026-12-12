@@ -142,6 +142,10 @@ impl InputEvent for TouchEvent {
         PlatformInput::Touch(self)
     }
 }
+/// Elements may listen to raw touches with `Window::on_mouse_event`, for
+/// what the gesture recognizer does not cover, such as drawing with one
+/// finger and pinching with two.
+impl MouseEvent for TouchEvent {}
 
 /// A mouse down event from the platform
 #[derive(Clone, Debug, Default)]
