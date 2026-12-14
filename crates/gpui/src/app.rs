@@ -3921,7 +3921,7 @@ impl HttpClient for NullHttpClient {
 /// A mutable reference to an entity owned by GPUI
 pub struct GpuiBorrow<'a, T: 'static> {
     // Ended in `drop`, the only place it is taken. A guard of our own, not
-    // `std::mem::DropGuard`, so GPUI builds with Denial's Rust.
+    // `std::mem::DropGuard`, so GPUI builds with Larks's Rust.
     lease: ManuallyDrop<Lease<T>>,
     app: &'a mut App,
 }

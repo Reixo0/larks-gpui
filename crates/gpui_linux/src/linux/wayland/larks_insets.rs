@@ -1,5 +1,5 @@
-//! Denial's insets protocol, for the on-screen keyboard's height over a window
-//! (https://github.com/denialwm/denial, compositor/protocol/denial-insets-v1.xml).
+//! Larks's insets protocol, for the on-screen keyboard's height over a window
+//! (https://github.com/denialwm/denial, compositor/protocol/larks-insets-v1.xml).
 
 #[allow(
     dead_code,
@@ -18,13 +18,13 @@ mod protocol {
     pub mod __interfaces {
         use wayland_client::backend as wayland_backend;
         use wayland_client::protocol::__interfaces::*;
-        wayland_scanner::generate_interfaces!("protocols/denial-insets-v1.xml");
+        wayland_scanner::generate_interfaces!("protocols/larks-insets-v1.xml");
     }
     use self::__interfaces::*;
-    wayland_scanner::generate_client_code!("protocols/denial-insets-v1.xml");
+    wayland_scanner::generate_client_code!("protocols/larks-insets-v1.xml");
 }
 
 pub(crate) use protocol::{
-    denial_insets_manager_v1::DenialInsetsManagerV1,
-    denial_keyboard_inset_v1::{self, DenialKeyboardInsetV1},
+    larks_insets_manager_v1::LarksInsetsManagerV1,
+    larks_keyboard_inset_v1::{self, LarksKeyboardInsetV1},
 };

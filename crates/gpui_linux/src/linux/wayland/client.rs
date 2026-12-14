@@ -83,7 +83,7 @@ use xkbcommon::xkb::ffi::XKB_KEYMAP_FORMAT_TEXT_V1;
 use xkbcommon::xkb::{self, KEYMAP_COMPILE_NO_FLAGS, Keycode};
 
 use super::{
-    denial_insets::{DenialInsetsManagerV1, DenialKeyboardInsetV1, denial_keyboard_inset_v1},
+    larks_insets::{LarksInsetsManagerV1, LarksKeyboardInsetV1, larks_keyboard_inset_v1},
     display::{WaylandDisplay, refresh_interval_from_millihertz},
     window::{ImeInput, WaylandWindowStatePtr},
 };
@@ -286,7 +286,7 @@ pub struct Globals {
     pub gesture_manager: Option<zwp_pointer_gestures_v1::ZwpPointerGesturesV1>,
     pub dialog: Option<xdg_wm_dialog_v1::XdgWmDialogV1>,
     pub system_bell: Option<xdg_system_bell_v1::XdgSystemBellV1>,
-    pub insets_manager: Option<DenialInsetsManagerV1>,
+    pub insets_manager: Option<LarksInsetsManagerV1>,
     pub executor: ForegroundExecutor,
     pub frame_ping: Ping,
 }
@@ -1741,7 +1741,7 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for WaylandClientStat
 
 delegate_noop!(WaylandClientStatePtr: ignore xdg_activation_v1::XdgActivationV1);
 delegate_noop!(WaylandClientStatePtr: ignore xdg_system_bell_v1::XdgSystemBellV1);
-delegate_noop!(WaylandClientStatePtr: ignore DenialInsetsManagerV1);
+delegate_noop!(WaylandClientStatePtr: ignore LarksInsetsManagerV1);
 delegate_noop!(WaylandClientStatePtr: ignore wl_compositor::WlCompositor);
 delegate_noop!(WaylandClientStatePtr: ignore wp_cursor_shape_device_v1::WpCursorShapeDeviceV1);
 delegate_noop!(WaylandClientStatePtr: ignore wp_cursor_shape_manager_v1::WpCursorShapeManagerV1);
@@ -3046,11 +3046,11 @@ impl Dispatch<wp_fractional_scale_v1::WpFractionalScaleV1, ObjectId> for Wayland
     }
 }
 
-impl Dispatch<DenialKeyboardInsetV1, ObjectId> for WaylandClientStatePtr {
+impl Dispatch<LarksKeyboardInsetV1, ObjectId> for WaylandClientStatePtr {
     fn event(
         this: &mut Self,
-        _: &DenialKeyboardInsetV1,
-        event: denial_keyboard_inset_v1::Event,
+        _: &LarksKeyboardInsetV1,
+        event: larks_keyboard_inset_v1::Event,
         surface_id: &ObjectId,
         _: &Connection,
         _: &QueueHandle<Self>,

@@ -34,7 +34,7 @@ use wayland_protocols_plasma::blur::client::org_kde_kwin_blur;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1;
 
 use crate::linux::wayland::{
-    denial_insets::{DenialKeyboardInsetV1, denial_keyboard_inset_v1},
+    larks_insets::{LarksKeyboardInsetV1, larks_keyboard_inset_v1},
     display::WaylandDisplay,
     serial::SerialKind,
 };
@@ -157,7 +157,7 @@ pub struct WaylandWindowState {
     in_progress_window_controls: Option<WindowControls>,
     window_controls: WindowControls,
     client_inset: Option<Pixels>,
-    keyboard_inset_object: Option<DenialKeyboardInsetV1>,
+    keyboard_inset_object: Option<LarksKeyboardInsetV1>,
     keyboard_inset: KeyboardInset,
     client_corner_radii: Corners<Pixels>,
     accesskit_adapter: Option<accesskit_unix::Adapter>,
@@ -1287,8 +1287,8 @@ impl WaylandWindowStatePtr {
         }
     }
 
-    pub fn handle_keyboard_inset_event(&self, event: denial_keyboard_inset_v1::Event) {
-        let denial_keyboard_inset_v1::Event::Inset { height, duration } = event;
+    pub fn handle_keyboard_inset_event(&self, event: larks_keyboard_inset_v1::Event) {
+        let larks_keyboard_inset_v1::Event::Inset { height, duration } = event;
         self.state.borrow_mut().keyboard_inset = KeyboardInset {
             height: px(height as f32),
             duration: Duration::from_millis(duration.into()),

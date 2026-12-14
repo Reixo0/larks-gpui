@@ -4840,7 +4840,7 @@ mod tests {
                 height: 240.0.into(),
             },
         };
-        // Shadow shifted down 10 px, matching denial-look's vertical offset.
+        // Shadow shifted down 10 px, matching larks-look's vertical offset.
         let shape_bounds = Bounds {
             origin: Point {
                 x: 80.0.into(),

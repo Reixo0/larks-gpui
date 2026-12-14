@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<protocol name="denial_insets_v1">
+<protocol name="larks_insets_v1">
   <copyright>
     Copyright 2026 Denial contributors
     SPDX-License-Identifier: MIT
   </copyright>
-  <interface name="denial_insets_manager_v1" version="2">
+  <interface name="larks_insets_manager_v1" version="2">
     <description summary="declare client-owned system insets">
-      Denial's mobile shell reserves space for system bars in ordinary app
+      Larks's mobile shell reserves space for system bars in ordinary app
       windows. A client which already supplies those insets to its application
       may opt out per wl_surface. This does not change the surface's role,
       buffer coordinates, scale, synchronization, or input semantics.
@@ -57,12 +57,12 @@
         keyboard_inset_exists. Destroying this manager does not destroy
         objects created from it.
       </description>
-      <arg name="id" type="new_id" interface="denial_keyboard_inset_v1"/>
+      <arg name="id" type="new_id" interface="larks_keyboard_inset_v1"/>
       <arg name="surface" type="object" interface="wl_surface"/>
     </request>
   </interface>
 
-  <interface name="denial_keyboard_inset_v1" version="2">
+  <interface name="larks_keyboard_inset_v1" version="2">
     <description summary="on-screen keyboard height for one surface">
       Reports how much of the surface's bottom edge the on-screen keyboard
       covers. The surface keeps its configured size: the keyboard does not
