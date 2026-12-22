@@ -398,6 +398,23 @@ impl Path {
         }
     }
 
+    /// The path with each point's height changed by `y`, which has to keep
+    /// their order.
+    pub(crate) fn moved(&self, y: impl Fn(f32) -> f32) -> Self {
+        let curves = self.curves.iter().map(|curve| {
+            let ctrl = point(
+                curve.p0.x + curve.b.x / 2.0,
+                y(curve.p0.y + curve.b.y / 2.0),
+            );
+            let at = |p: Point<f32>| point(p.x, y(p.y));
+            PathCurve::new(at(curve.p0), ctrl, at(curve.p1), curve.sign)
+        });
+        Self {
+            curves: curves.collect(),
+            even_odd: self.even_odd,
+        }
+    }
+
     pub(crate) fn even_odd(&self) -> bool {
         self.even_odd
     }

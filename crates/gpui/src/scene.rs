@@ -9,6 +9,7 @@ use crate::{
     NativeViewId, Path, PathTiles, Pixels, Point, Radians, ScaledPixels, Size, TimedTransformation,
     bounds_tree::BoundsTree,
 };
+use crate::overscroll::Stretch;
 use smallvec::SmallVec;
 use std::{
     collections::VecDeque, fmt::Debug, iter::Peekable, ops::Range, rc::Rc, slice, time::Duration,
@@ -36,6 +37,22 @@ impl PaddedBool32 {
     pub fn as_bool(self) -> bool {
         self.0 != 0
     }
+}
+
+/// Moves a sprite that is turned or scaled along with a stretch, keeping its
+/// shape; returns whether it is one.
+fn stretch_transformed(
+    stretch: &Stretch,
+    bounds: &Bounds<ScaledPixels>,
+    transformation: &mut TransformationMatrix,
+) -> bool {
+    if *transformation == TransformationMatrix::unit() {
+        return false;
+    }
+    let shown = transformation.transform_bounds(*bounds);
+    let middle = shown.origin.y.0 + shown.size.height.0 / 2.0;
+    transformation.translation[1] += stretch.y(middle) - middle;
+    true
 }
 
 struct Layer {
@@ -76,6 +93,9 @@ pub struct Scene {
     /// What scroll views painted, unclipped by the view, as
     /// [`SceneRegion::store`] ranges say.
     region_operations: Vec<PaintOperation>,
+    /// How what is painted now is stretched: the content of a scroll view
+    /// pulled past its end.
+    pub(crate) stretch: Option<Stretch>,
     /// The scroll view being painted, while one is.
     active_region: Option<ActiveRegion>,
     /// Reusable buffer for `(key, index)` sorting in [`Self::finish`].
@@ -209,6 +229,7 @@ impl Scene {
         self.animations.clear();
         self.region_operations.clear();
         self.active_region = None;
+        self.stretch = None;
         self.replay_cache = None;
     }
 
@@ -610,6 +631,12 @@ impl Scene {
     /// region is painted all within, and is kept as such; the scene shows it
     /// clipped to the region's clip.
     fn try_insert_primitive(&mut self, mut primitive: Primitive) -> bool {
+        if let Some(stretch) = &self.stretch {
+            primitive.stretch(stretch);
+            if let Some(region) = self.active_region.as_mut() {
+                region.movable = false;
+            }
+        }
         let clipped_bounds = primitive.clipped_bounds();
         if clipped_bounds.is_empty() {
             return false;
@@ -698,6 +725,8 @@ impl Scene {
         if let Some(region) = self.active_region.as_mut() {
             region.movable = false;
         }
+        // Shown as the frame before had it, stretched or not.
+        let stretch = self.stretch.take();
         for operation in &prev_scene.paint_operations[range] {
             match operation {
                 PaintOperation::Primitive(primitive) => {
@@ -715,6 +744,7 @@ impl Scene {
                 PaintOperation::EndLayer => self.pop_layer(),
             }
         }
+        self.stretch = stretch;
     }
 
     pub fn finish(&mut self) {
@@ -995,6 +1025,40 @@ impl Primitive {
             }
             _ => true,
         }
+    }
+
+    /// Moves and resizes the primitive as `stretch` says. Paths come
+    /// stretched already.
+    fn stretch(&mut self, stretch: &Stretch) {
+        let (bounds, mask) = match self {
+            Primitive::Path(_) => return,
+            Primitive::Shadow(shadow) => {
+                stretch.bounds(&mut shadow.shape_bounds);
+                (&mut shadow.bounds, &mut shadow.content_mask)
+            }
+            Primitive::Quad(quad) => (&mut quad.bounds, &mut quad.content_mask),
+            Primitive::Underline(underline) => {
+                (&mut underline.bounds, &mut underline.content_mask)
+            }
+            Primitive::MonochromeSprite(sprite) => {
+                if stretch_transformed(stretch, &sprite.bounds, &mut sprite.transformation) {
+                    return stretch.mask(&mut sprite.content_mask);
+                }
+                (&mut sprite.bounds, &mut sprite.content_mask)
+            }
+            Primitive::SubpixelSprite(sprite) => {
+                if stretch_transformed(stretch, &sprite.bounds, &mut sprite.transformation) {
+                    return stretch.mask(&mut sprite.content_mask);
+                }
+                (&mut sprite.bounds, &mut sprite.content_mask)
+            }
+            Primitive::PolychromeSprite(sprite) => (&mut sprite.bounds, &mut sprite.content_mask),
+            Primitive::Surface(surface) => (&mut surface.bounds, &mut surface.content_mask),
+            Primitive::BackdropBlur(blur) => (&mut blur.bounds, &mut blur.content_mask),
+            Primitive::NativeView(view) => (&mut view.bounds, &mut view.content_mask),
+        };
+        stretch.bounds(bounds);
+        stretch.mask(mask);
     }
 
     /// Clips the primitive to `clip` as well.
@@ -1778,10 +1842,9 @@ impl PaintedPath {
     pub fn new(
         path: Path,
         scale_factor: f32,
-        content_mask: ContentMask<Pixels>,
+        content_mask: ContentMask<ScaledPixels>,
         color: Background,
     ) -> Self {
-        let content_mask = content_mask.scale(scale_factor);
         let mut tiles = path.bin(scale_factor);
         tiles.retain_visible(content_mask.bounds);
         let paint = PathPaint {

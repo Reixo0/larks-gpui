@@ -26,6 +26,7 @@ use crate::{
     Point, Render, ScrollEvent, SharedString, Size, Style, StyleRefinement, Styled, Task,
     TooltipId, TouchPhase, Visibility, Window, WindowControlArea, point, px, size,
 };
+use crate::overscroll::{Overscroll, Push, SharedOverscroll};
 use gpui_util::{ResultExt, collections::FxHashMap};
 use refineable::Refineable;
 use smallvec::SmallVec;
@@ -2435,6 +2436,7 @@ impl Element for Div {
                 .filter(|_| cull.is_some_and(|cull| cull.view.is_some()))
                 .or_else(|| e.replay_offset.clone())
         });
+        let overscroll = self.interactivity.extra().and_then(|e| e.overscroll.clone());
 
         window.with_image_cache(image_cache, |window| {
             self.interactivity.paint_with_style(
@@ -2472,10 +2474,12 @@ impl Element for Div {
                             }
                         }
                     };
-                    match replay.as_ref() {
-                        Some(offset) => window.paint_scroll_region(offset, paint),
-                        None => paint(window),
-                    }
+                    Overscroll::paint(overscroll.as_ref(), bounds, window, |window| {
+                        match replay.as_ref() {
+                            Some(offset) => window.paint_scroll_region(offset, paint),
+                            None => paint(window),
+                        }
+                    });
                 },
             )
         });
@@ -2611,6 +2615,7 @@ pub(crate) struct InteractivityExtra {
     pub(crate) tracked_scroll_handle: Option<ScrollHandle>,
     pub(crate) scroll_anchor: Option<ScrollAnchor>,
     pub(crate) scroll_offset: Option<Rc<RefCell<Point<Pixels>>>>,
+    overscroll: Option<SharedOverscroll>,
     /// The largest scroll offset the content allows, as of the last prepaint.
     pub(crate) scroll_max: Point<Pixels>,
     pub(crate) ongoing_scroll: Option<Rc<RefCell<OngoingScroll>>>,
@@ -2815,6 +2820,13 @@ impl Interactivity {
                             .get_or_insert_with(|| Rc::new(RefCell::new(OngoingScroll::default())))
                             .clone(),
                     );
+                }
+
+                if self.base_style.overflow.y == Some(Overflow::Scroll)
+                    && let Some(element_state) = element_state.as_mut()
+                {
+                    self.extra_mut().overscroll =
+                        Some(element_state.overscroll.get_or_insert_default().clone());
                 }
 
                 let style = self.compute_style_internal(None, element_state.as_mut(), window, cx);
@@ -4118,10 +4130,9 @@ impl Interactivity {
             let current_view = window.current_view();
             let replay = extra.scroll_replay.clone();
             let offset_cell = scroll_offset.clone();
+            let overscroll = extra.overscroll.clone();
             window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
                 if phase == DispatchPhase::Bubble && hitbox.should_handle_scroll(window) {
-                    let mut scroll_offset = scroll_offset.borrow_mut();
-                    let old_scroll_offset = *scroll_offset;
                     let mut delta = event.delta.pixel_delta(line_height);
 
                     if restrict_scroll_to_axis
@@ -4158,18 +4169,40 @@ impl Interactivity {
                             delta_x = Pixels::ZERO;
                         }
                     }
+                    let mut scroll_offset = scroll_offset.borrow_mut();
+                    let old_scroll_offset = *scroll_offset;
+                    // Clamp now rather than at the next prepaint, so a step
+                    // past the end of the content is seen to move nothing.
+                    let mut scroll_y = |delta: Pixels| {
+                        let to = scroll_offset.y + delta;
+                        scroll_offset.y = to.clamp(-scroll_max.y, px(0.));
+                        to - scroll_offset.y
+                    };
+                    let stretched = match &overscroll {
+                        Some(overscroll) if overflow.y == Overflow::Scroll => Overscroll::scroll(
+                            overscroll,
+                            Push::of(event, window),
+                            delta_y,
+                            hitbox.bounds.size.height,
+                            scroll_y,
+                        ),
+                        _ => {
+                            scroll_y(delta_y);
+                            false
+                        }
+                    };
+                    if stretched {
+                        cx.notify(current_view);
+                    }
                     if delta_x.is_zero() && delta_y.is_zero() {
                         return;
                     }
-                    // Clamp now rather than at the next prepaint, so a step
-                    // past the end of the content is seen to move nothing.
-                    scroll_offset.y = (scroll_offset.y + delta_y).clamp(-scroll_max.y, px(0.));
                     scroll_offset.x = (scroll_offset.x + delta_x).clamp(-scroll_max.x, px(0.));
                     let moved = *scroll_offset != old_scroll_offset;
                     let offset = *scroll_offset;
                     drop(scroll_offset);
                     window.report_scroll_movement(moved);
-                    if moved {
+                    if moved && !stretched {
                         let render = replay.as_ref().is_none_or(|replay| {
                             replay(offset, window, cx)
                                 || !window.request_scroll_replay(&offset_cell)
@@ -4433,6 +4466,8 @@ pub struct InteractiveElementState {
     pub(crate) pending_keyboard_down: Option<Rc<RefCell<Option<u64>>>>,
     pub(crate) scroll_offset: Option<Rc<RefCell<Point<Pixels>>>>,
     ongoing_scroll: Option<Rc<RefCell<OngoingScroll>>>,
+    /// How far its content is pulled past an end.
+    overscroll: Option<SharedOverscroll>,
     pub(crate) active_tooltip: Option<Rc<RefCell<Option<ActiveTooltip>>>>,
     /// The bounds of the element's hitbox in the latest prepaint, used to check whether a pending
     /// or visible tooltip is still hovered after the element has moved.

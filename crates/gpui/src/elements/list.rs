@@ -11,7 +11,9 @@ use crate::{
     Along as _, AnyElement, App, AvailableSpace, Axis, Bounds, ContentMask, DispatchPhase, Edges,
     Element, EntityId, FocusHandle, GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId,
     Overflow, Pixels, Point, ScrollDelta, ScrollEvent, Size, Style, StyleRefinement, Styled,
-    Window, point, px, size,
+    Window,
+    overscroll::{Overscroll, Push, SharedOverscroll},
+    point, px, size,
 };
 use refineable::Refineable as _;
 use std::{cell::RefCell, collections::VecDeque, ops::Range, rc::Rc};
@@ -71,6 +73,8 @@ struct StateInner {
     measuring_behavior: ListMeasuringBehavior,
     item_measurement_ready: Option<Box<dyn Fn(usize, &App) -> bool>>,
     follow_state: FollowState,
+    /// How far the content is pulled past an end.
+    overscroll: SharedOverscroll,
 }
 
 #[derive(Clone, Copy)]
@@ -321,6 +325,7 @@ impl ListState {
             measuring_behavior: ListMeasuringBehavior::default(),
             item_measurement_ready: None,
             follow_state: FollowState::default(),
+            overscroll: SharedOverscroll::default(),
         })))
     }
 
@@ -864,19 +869,29 @@ impl StateInner {
         current_view: EntityId,
         window: &mut Window,
         cx: &mut App,
-    ) {
+    ) -> Pixels {
         // Drop scroll events after a reset, since we can't calculate
         // the new logical scroll top without the item heights
         if self.reset || delta.y == px(0.) {
-            return;
+            return px(0.);
         }
 
         let padding = self.last_padding.unwrap_or_default();
         let scroll_max =
             (self.items.summary().height + padding.top + padding.bottom - height).max(px(0.));
-        let new_scroll_top = (self.scroll_top(scroll_top) - delta.y)
-            .max(px(0.))
-            .min(scroll_max);
+        let wanted_scroll_top = self.scroll_top(scroll_top) - delta.y;
+        let new_scroll_top = wanted_scroll_top.max(px(0.)).min(scroll_max);
+        // Past the end only when the item there is measured: until then the
+        // list is longer than it knows.
+        let end = if delta.y > px(0.) {
+            self.items.first()
+        } else {
+            self.items.last()
+        };
+        let left = match end {
+            Some(ListItem::Unmeasured { .. }) => px(0.),
+            _ => new_scroll_top - wanted_scroll_top,
+        };
         if delta.y != px(0.) {
             let old_scroll_top = self.scroll_top(&self.logical_scroll_top()).min(scroll_max);
             window.report_scroll_movement(new_scroll_top != old_scroll_top);
@@ -910,6 +925,7 @@ impl StateInner {
         }
 
         cx.notify(current_view);
+        left
     }
 
     fn logical_scroll_top(&self) -> ListOffset {
@@ -1612,25 +1628,52 @@ impl Element for List {
         let scroll_top = prepaint.layout.scroll_top;
         let hitbox_id = prepaint.hitbox.id;
         let mut accumulated_scroll_delta = ScrollDelta::default();
+        let overscroll = self.state.0.borrow().overscroll.clone();
+        let shown = overscroll.clone();
         window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
             if phase == DispatchPhase::Bubble && hitbox_id.should_handle_scroll(window) {
-                accumulated_scroll_delta = accumulated_scroll_delta.coalesce(event.delta);
-                let pixel_delta = accumulated_scroll_delta.pixel_delta(px(20.));
-                list_state.0.borrow_mut().scroll(
-                    &scroll_top,
-                    height,
-                    pixel_delta,
-                    current_view,
-                    window,
-                    cx,
-                )
+                let push = Push::of(event, window);
+                let step = event.delta.pixel_delta(px(20.));
+                let stretched =
+                    Overscroll::scroll(&overscroll, push, step.y, height, |delta_y| {
+                        // Since the last frame, whose scroll top this moves
+                        // from. A finger's steps are summed as they are; what
+                        // the list could not follow is not kept.
+                        accumulated_scroll_delta = if push.by_touch() {
+                            let before = accumulated_scroll_delta.pixel_delta(px(20.));
+                            ScrollDelta::Pixels(point(before.x + step.x, before.y + delta_y))
+                        } else {
+                            accumulated_scroll_delta.coalesce(event.delta)
+                        };
+                        let pixel_delta = accumulated_scroll_delta.pixel_delta(px(20.));
+                        let left = list_state.0.borrow_mut().scroll(
+                            &scroll_top,
+                            height,
+                            pixel_delta,
+                            current_view,
+                            window,
+                            cx,
+                        );
+                        if push.by_touch() {
+                            accumulated_scroll_delta = ScrollDelta::Pixels(point(
+                                pixel_delta.x,
+                                pixel_delta.y - left,
+                            ));
+                        }
+                        left
+                    });
+                if stretched {
+                    cx.notify(current_view);
+                }
             }
         });
 
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
-            for item in &mut prepaint.layout.item_layouts {
-                item.element.paint(window, cx);
-            }
+            Overscroll::paint(Some(&shown), bounds, window, |window| {
+                for item in &mut prepaint.layout.item_layouts {
+                    item.element.paint(window, cx);
+                }
+            });
         });
     }
 }

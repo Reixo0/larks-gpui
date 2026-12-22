@@ -5861,6 +5861,14 @@ impl Window {
         let content_mask = self.content_mask();
         let opacity = self.element_opacity();
         let color: Background = color.into();
+        let mut content_mask = content_mask.scale(scale_factor);
+        let path = match &self.next_frame.scene.stretch {
+            Some(stretch) => {
+                stretch.mask(&mut content_mask);
+                path.moved(|y| stretch.y(y * scale_factor) / scale_factor)
+            }
+            None => path,
+        };
         self.next_frame.scene.insert_primitive(PaintedPath::new(
             path,
             scale_factor,
@@ -7246,6 +7254,24 @@ impl Window {
     /// already stopped at the end of its content.
     pub fn report_scroll_movement(&mut self, moved: bool) {
         self.fling_step_moved = Some(self.fling_step_moved.unwrap_or(false) || moved);
+    }
+
+    /// The speed of the touch fling under way, in pixels per second.
+    pub(crate) fn touch_fling_speed(&self, now: Instant) -> Option<f32> {
+        self.touch_gestures.fling_speed(now)
+    }
+
+    /// Paints `f` stretched, as the content of a scroll view pulled past its
+    /// end.
+    pub(crate) fn with_stretch<R>(
+        &mut self,
+        stretch: crate::overscroll::Stretch,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let outer = self.next_frame.scene.stretch.replace(stretch);
+        let result = f(self);
+        self.next_frame.scene.stretch = outer;
+        result
     }
 
     fn schedule_touch_momentum_tick(&mut self) {

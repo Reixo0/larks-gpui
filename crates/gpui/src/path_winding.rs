@@ -734,7 +734,7 @@ mod tests {
         scene.insert_primitive(PaintedPath::new(
             path,
             1.5,
-            ContentMask { bounds: mask },
+            ContentMask { bounds: mask.scale(1.5) },
             black().into(),
         ));
         scene.finish();

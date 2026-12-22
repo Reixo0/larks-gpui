@@ -1095,6 +1095,17 @@ impl TouchGestureRecognizer {
         };
     }
 
+    /// The speed a fling has at `now`, in pixels per second.
+    pub(crate) fn fling_speed(&self, now: Instant) -> Option<f32> {
+        const STEP: Duration = Duration::from_millis(4);
+        let momentum = self.momentum.as_ref()?;
+        let physics = self.tuning.scroll_physics;
+        let elapsed = now.saturating_duration_since(momentum.started_at);
+        let travelled = physics.fling_distance(momentum.speed, elapsed + STEP)
+            - physics.fling_distance(momentum.speed, elapsed);
+        Some(travelled / STEP.as_secs_f32())
+    }
+
     pub(crate) fn has_momentum(&self) -> bool {
         self.momentum.is_some()
     }
