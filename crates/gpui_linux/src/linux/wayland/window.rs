@@ -2164,6 +2164,15 @@ impl PlatformWindow for WaylandWindow {
         state.keyboard_inset_object.is_some()
     }
 
+    fn draw_behind_navigation_bar(&self) {
+        let state = self.borrow();
+        if let Some(manager) = &state.globals.insets_manager
+            && manager.version() >= 4
+        {
+            manager.set_behind_navigation(&state.surface);
+        }
+    }
+
     fn keyboard_inset(&self) -> KeyboardInset {
         self.borrow().keyboard_inset
     }

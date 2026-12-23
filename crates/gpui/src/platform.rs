@@ -1432,6 +1432,8 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
         KeyboardInset::default()
     }
     fn on_keyboard_inset_changed(&self, _callback: Box<dyn FnMut()>) {}
+    /// See [`Window::draw_behind_navigation_bar`].
+    fn draw_behind_navigation_bar(&self) {}
     fn draw(&self, scene: &Scene);
     fn schedule_frame(&self) {}
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas>;

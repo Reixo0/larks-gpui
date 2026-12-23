@@ -339,7 +339,7 @@ impl Globals {
             dialog: globals.bind(&qh, dialog_v..=dialog_v, ()).ok(),
             system_bell: globals.bind(&qh, 1..=1, ()).ok(),
             // Version 2 added the keyboard inset; version 1 has nothing GPUI uses.
-            insets_manager: globals.bind(&qh, 2..=2, ()).ok(),
+            insets_manager: globals.bind(&qh, 2..=4, ()).ok(),
             executor,
             qh,
             frame_ping,

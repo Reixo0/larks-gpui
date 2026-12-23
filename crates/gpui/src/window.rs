@@ -3752,6 +3752,12 @@ impl Window {
         self.platform_window.handle_keyboard_inset()
     }
 
+    /// Extends this window behind the system's navigation bar, where there is
+    /// one: its content shows there, and keeps clear of it what is touched.
+    pub fn draw_behind_navigation_bar(&self) {
+        self.platform_window.draw_behind_navigation_bar()
+    }
+
     /// How much of the bottom of this window the on-screen keyboard covers,
     /// once [`Window::handle_keyboard_inset`] succeeded.
     pub fn keyboard_inset(&self) -> crate::KeyboardInset {
