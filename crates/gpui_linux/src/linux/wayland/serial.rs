@@ -47,6 +47,9 @@ struct Press {
 pub(crate) struct SerialTracker {
     serials: FxHashMap<SerialKind, Serial>,
     latest_press: Option<Press>,
+    /// The latest press or touch: what may claim the clipboard. A finger is
+    /// the only input on a phone.
+    latest_selection: Option<Serial>,
 }
 
 impl SerialTracker {
@@ -54,6 +57,7 @@ impl SerialTracker {
         Self {
             serials: FxHashMap::default(),
             latest_press: None,
+            latest_selection: None,
         }
     }
 
@@ -78,6 +82,13 @@ impl SerialTracker {
             });
         }
 
+        if matches!(
+            &kind,
+            SerialKind::KeyPress | SerialKind::MousePress | SerialKind::Touch
+        ) {
+            self.latest_selection = Some(serial);
+        }
+
         self.serials.insert(kind, serial);
     }
 
@@ -89,9 +100,7 @@ impl SerialTracker {
     }
 
     pub fn selection_serial(&self) -> Option<SelectionSerial> {
-        self.latest_press
-            .as_ref()
-            .map(|press| SelectionSerial(press.serial))
+        self.latest_selection.map(SelectionSerial)
     }
 
     /// Returns the latest press if a still-alive surface had focus when it arrived.
@@ -136,6 +145,16 @@ mod tests {
         serial_tracker.update(SerialKind::MousePress, 3783);
 
         assert_eq!(raw_selection_serial(&serial_tracker), Some(3783));
+    }
+
+    #[test]
+    fn test_selection_serial_uses_touch() {
+        let mut serial_tracker = SerialTracker::new();
+        serial_tracker.update(SerialKind::Touch, 3783);
+
+        assert_eq!(raw_selection_serial(&serial_tracker), Some(3783));
+        // A touch names no surface, so it asks for no activation.
+        assert!(serial_tracker.activation_context().is_none());
     }
 
     #[test]

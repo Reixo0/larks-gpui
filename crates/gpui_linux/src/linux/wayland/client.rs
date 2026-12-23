@@ -174,7 +174,11 @@ fn content_type(configuration: &TextInputConfiguration) -> (ContentHint, Content
     if configuration.secret {
         return (
             ContentHint::HiddenText | ContentHint::SensitiveData,
-            ContentPurpose::Password,
+            if configuration.digits {
+                ContentPurpose::Pin
+            } else {
+                ContentPurpose::Password
+            },
         );
     }
     let mut hint = ContentHint::None;
@@ -187,7 +191,12 @@ fn content_type(configuration: &TextInputConfiguration) -> (ContentHint, Content
         Autocapitalize::Sentences => ContentHint::AutoCapitalization,
         Autocapitalize::Characters => ContentHint::Uppercase,
     };
-    (hint, ContentPurpose::Normal)
+    let purpose = if configuration.digits {
+        ContentPurpose::Digits
+    } else {
+        ContentPurpose::Normal
+    };
+    (hint, purpose)
 }
 
 fn update_ime_cursor_rectangle(
@@ -1527,7 +1536,7 @@ impl WaylandConnection {
             state.clipboard.set_primary(item);
             let Some(serial) = state.serial_tracker.selection_serial() else {
                 log::warn!(
-                    "Skipping Wayland primary selection ownership request because no keyboard or pointer press serial has been received"
+                    "Skipping Wayland primary selection ownership request because no key, pointer or touch press serial has been received"
                 );
                 return;
             };
@@ -1552,7 +1561,7 @@ impl WaylandConnection {
             state.clipboard.set(item);
             let Some(serial) = state.serial_tracker.selection_serial() else {
                 log::warn!(
-                    "Skipping Wayland clipboard ownership request because no keyboard or pointer press serial has been received"
+                    "Skipping Wayland clipboard ownership request because no key, pointer or touch press serial has been received"
                 );
                 return;
             };

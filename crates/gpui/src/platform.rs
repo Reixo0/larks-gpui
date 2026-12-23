@@ -2822,6 +2822,9 @@ pub struct TextInputConfiguration {
     /// Whether the region holds a secret, such as a password: input methods
     /// should neither show nor remember what is typed.
     pub secret: bool,
+    /// Whether the region takes only digits: software keyboards show their
+    /// number keys.
+    pub digits: bool,
 }
 
 /// Automatic capitalization applied by software keyboards.
