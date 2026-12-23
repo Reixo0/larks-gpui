@@ -23,7 +23,7 @@ use crate::{
     KeyboardButton, KeyboardClickEvent, LayoutId, LongPressEvent, ModifiersChangedEvent,
     MouseButton, MouseClickEvent, MouseDownEvent, MouseExitEvent, MouseMoveEvent,
     MousePressureEvent, MouseUpEvent, OngoingScroll, Overflow, ParentElement, PinchEvent, Pixels,
-    Point, Render, ScrollEvent, SharedString, Size, Style, StyleRefinement, Styled, Task,
+    Point, Render, ScrollEvent, ScrollSource, SharedString, Size, Style, StyleRefinement, Styled, Task,
     TooltipId, TouchPhase, Visibility, Window, WindowControlArea, point, px, size,
 };
 use crate::overscroll::{Overscroll, Push, SharedOverscroll};
@@ -4134,6 +4134,10 @@ impl Interactivity {
             window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
                 if phase == DispatchPhase::Bubble && hitbox.should_handle_scroll(window) {
                     let mut delta = event.delta.pixel_delta(line_height);
+                    // A wheel turns the only axis there is; a finger across a
+                    // list that scrolls down does not move it.
+                    let restrict_scroll_to_axis =
+                        restrict_scroll_to_axis || event.source == ScrollSource::Touch;
 
                     if restrict_scroll_to_axis
                         && event.delta.precise()
@@ -5756,6 +5760,49 @@ mod tests {
         handle.scroll_to_active_item();
 
         assert_eq!(handle.offset().x, px(-25.));
+    }
+
+    #[gpui::test]
+    fn a_finger_across_a_list_does_not_scroll_it(cx: &mut TestAppContext) {
+        struct Tall(ScrollHandle);
+        impl Render for Tall {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div()
+                    .id("tall")
+                    .size_full()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.0)
+                    .child(div().h(px(5000.)))
+            }
+        }
+        let handle = ScrollHandle::new();
+        let window: AnyWindowHandle = cx.add_window(|_, _| Tall(handle.clone())).into();
+        let scroll = |cx: &mut TestAppContext, source, x: f32, y: f32| {
+            for touch_phase in [TouchPhase::Started, TouchPhase::Moved, TouchPhase::Ended] {
+                let by = if touch_phase == TouchPhase::Moved { 1. } else { 0. };
+                cx.update_window(window, |_, window, cx| {
+                    window.draw(cx).clear(cx);
+                    window.dispatch_event(
+                        ScrollEvent {
+                            position: point(px(50.), px(50.)),
+                            delta: ScrollDelta::Pixels(point(px(x * by), px(y * by))),
+                            touch_phase,
+                            source,
+                            ..Default::default()
+                        }
+                        .to_platform_input(),
+                        cx,
+                    );
+                })
+                .unwrap();
+            }
+        };
+        scroll(cx, ScrollSource::Touch, -80., -10.);
+        assert_eq!(handle.offset().y, px(0.));
+        scroll(cx, ScrollSource::Touch, -10., -80.);
+        assert_eq!(handle.offset().y, px(-80.));
+        scroll(cx, ScrollSource::Pointer, -20., 0.);
+        assert_eq!(handle.offset().y, px(-100.));
     }
 
     #[test]
