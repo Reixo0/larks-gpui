@@ -3925,7 +3925,7 @@ mod tests {
                     origin: gpui::point(gpui::px(0.0), gpui::px(0.0)),
                     size: gpui::size(gpui::px(32.0), gpui::px(32.0)),
                 },
-            },
+            }.scale(1.0),
             gpui::blue().into(),
         ));
         scene.finish();
@@ -4071,7 +4071,7 @@ mod tests {
                     origin: gpui::point(gpui::px(0.0), gpui::px(0.0)),
                     size: gpui::size(gpui::px(256.0), gpui::px(512.0)),
                 },
-            },
+            }.scale(1.0),
             gpui::white().into(),
         ));
         scene.finish();
