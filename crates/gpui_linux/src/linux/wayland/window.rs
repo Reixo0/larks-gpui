@@ -21,6 +21,7 @@ use wayland_client::{
 };
 use wayland_protocols::xdg::foreign::zv2::client::zxdg_imported_v2::ZxdgImportedV2;
 use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_surface_v1;
+use wayland_protocols::wp::idle_inhibit::zv1::client::zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1;
 use wayland_protocols::wp::viewporter::client::wp_viewport;
 use wayland_protocols::xdg::decoration::zv1::client::zxdg_toplevel_decoration_v1;
 use wayland_protocols::xdg::shell::client::xdg_popup;
@@ -161,6 +162,7 @@ pub struct WaylandWindowState {
     keyboard_inset_object: Option<LarksKeyboardInsetV1>,
     /// The other application's window this one is a dialog of.
     foreign_parent: Option<ZxdgImportedV2>,
+    idle_inhibitor: Option<ZwpIdleInhibitorV1>,
     keyboard_inset: KeyboardInset,
     client_corner_radii: Corners<Pixels>,
     accesskit_adapter: Option<accesskit_unix::Adapter>,
@@ -686,6 +688,7 @@ impl WaylandWindowState {
             client_inset: None,
             keyboard_inset_object: None,
             foreign_parent: None,
+            idle_inhibitor: None,
             keyboard_inset: KeyboardInset::default(),
             client_corner_radii: Corners::default(),
             accesskit_adapter: None,
@@ -857,6 +860,9 @@ impl Drop for WaylandWindow {
             keyboard_inset.destroy();
         }
 
+        if let Some(inhibitor) = &state.idle_inhibitor {
+            inhibitor.destroy();
+        }
         if let Some(foreign_parent) = &state.foreign_parent {
             foreign_parent.destroy();
         }
@@ -2205,6 +2211,19 @@ impl PlatformWindow for WaylandWindow {
             && manager.version() >= 4
         {
             manager.set_behind_navigation(&state.surface);
+        }
+    }
+
+    fn keep_screen_on(&self, on: bool) {
+        let mut state = self.borrow_mut();
+        if on == state.idle_inhibitor.is_some() {
+            return;
+        }
+        if let Some(inhibitor) = state.idle_inhibitor.take() {
+            inhibitor.destroy();
+        } else if let Some(manager) = &state.globals.idle_inhibit_manager {
+            state.idle_inhibitor =
+                Some(manager.create_inhibitor(&state.surface, &state.globals.qh, ()));
         }
     }
 

@@ -1434,6 +1434,8 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn on_keyboard_inset_changed(&self, _callback: Box<dyn FnMut()>) {}
     /// See [`Window::draw_behind_navigation_bar`].
     fn draw_behind_navigation_bar(&self) {}
+    /// See [`Window::keep_screen_on`].
+    fn keep_screen_on(&self, _on: bool) {}
     /// See [`Window::show_over_foreign`].
     fn show_over_foreign(&self, _handle: &str) -> bool {
         false

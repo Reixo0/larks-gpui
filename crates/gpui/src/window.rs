@@ -3758,6 +3758,13 @@ impl Window {
         self.platform_window.draw_behind_navigation_bar()
     }
 
+    /// Keeps the screen from dimming, turning off or locking by itself while
+    /// this window is seen, as for a video. It holds until it is taken back
+    /// or the window closes.
+    pub fn keep_screen_on(&self, on: bool) {
+        self.platform_window.keep_screen_on(on)
+    }
+
     /// Makes this window a dialog of another application's window, which that
     /// application gave out as `handle` (xdg-foreign on Wayland), for as long
     /// as this window lives. Returns `false` where the platform can't.
