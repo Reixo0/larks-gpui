@@ -419,6 +419,8 @@ pub(crate) struct WaylandClientState {
     pre_edit_text: Option<String>,
     ime_pre_edit: Option<String>,
     ime_pre_edit_range: Option<Range<usize>>,
+    /// Bytes to delete before and after the cursor with what comes next.
+    ime_delete: Option<(u32, u32)>,
     composing: bool,
     last_ime_cursor_rectangle: Option<ImeCursorRectangle>,
     // Surface to Window mapping
@@ -1148,6 +1150,7 @@ impl WaylandConnection {
             pre_edit_text: None,
             ime_pre_edit: None,
             ime_pre_edit_range: None,
+            ime_delete: None,
             composing: false,
             last_ime_cursor_rectangle: None,
             outputs: FxHashMap::default(),
@@ -2057,6 +2060,7 @@ impl Dispatch<wl_seat::WlSeat, ()> for WaylandClientStatePtr {
                 if let Some(text_input) = state.text_input.take() {
                     text_input.destroy();
                     state.ime_pre_edit = None;
+                    state.ime_delete = None;
                     state.composing = false;
                 }
 
@@ -2494,13 +2498,28 @@ impl Dispatch<zwp_text_input_v3::ZwpTextInputV3, ()> for WaylandClientStatePtr {
                 drop(state);
                 this.disable_ime();
             }
+            zwp_text_input_v3::Event::DeleteSurroundingText {
+                before_length,
+                after_length,
+            } => {
+                state.ime_delete = Some((before_length, after_length));
+            }
             zwp_text_input_v3::Event::CommitString { text } => {
                 state.composing = false;
+                let deleted = state.ime_delete.take();
                 let Some(window) = state.keyboard_focused_window.clone() else {
                     return;
                 };
 
-                if let Some(commit_text) = text {
+                if let Some((before, after)) = deleted {
+                    // A corrected word takes the typed one's place.
+                    drop(state);
+                    window.handle_ime(ImeInput::ReplaceSurrounding {
+                        before,
+                        after,
+                        text: text.unwrap_or_default(),
+                    });
+                } else if let Some(commit_text) = text {
                     drop(state);
                     // IBus Intercepts keys like `a`, `b`, but those keys are needed for vim mode.
                     // We should only send ASCII characters to Zed, otherwise a user could remap a letter like `か` or `相`.
@@ -2533,9 +2552,19 @@ impl Dispatch<zwp_text_input_v3::ZwpTextInputV3, ()> for WaylandClientStatePtr {
             zwp_text_input_v3::Event::Done { serial } => {
                 let last_serial = state.serial_tracker.get(SerialKind::InputMethod);
                 state.serial_tracker.update(SerialKind::InputMethod, serial);
+                let deleted = state.ime_delete.take();
                 let Some(window) = state.keyboard_focused_window.clone() else {
                     return;
                 };
+                if let Some((before, after)) = deleted {
+                    drop(state);
+                    window.handle_ime(ImeInput::ReplaceSurrounding {
+                        before,
+                        after,
+                        text: String::new(),
+                    });
+                    state = client.borrow_mut();
+                }
 
                 if let Some(text) = state.ime_pre_edit.take() {
                     let range = state.ime_pre_edit_range.take();
@@ -2560,6 +2589,28 @@ impl Dispatch<zwp_text_input_v3::ZwpTextInputV3, ()> for WaylandClientStatePtr {
             _ => {}
         }
     }
+}
+
+/// How many UTF-16 units the last `before_bytes` of `before` and the first
+/// `after_bytes` of `after` are, taking whole characters only.
+pub(super) fn surrounding_utf16(
+    before: &str,
+    after: &str,
+    before_bytes: usize,
+    after_bytes: usize,
+) -> (usize, usize) {
+    let mut start = before.len().saturating_sub(before_bytes);
+    while !before.is_char_boundary(start) {
+        start += 1;
+    }
+    let mut end = after.len().min(after_bytes);
+    while !after.is_char_boundary(end) {
+        end -= 1;
+    }
+    (
+        before[start..].encode_utf16().count(),
+        after[..end].encode_utf16().count(),
+    )
 }
 
 fn utf8_byte_range_to_utf16_range(
@@ -3447,6 +3498,16 @@ mod tests {
     fn ascii_ranges_map_one_to_one() {
         assert_eq!(utf8_byte_range_to_utf16_range("abc", 1, 2), Some(1..2));
         assert_eq!(utf8_byte_range_to_utf16_range("abc", 0, 3), Some(0..3));
+    }
+
+    #[test]
+    fn deleted_bytes_become_utf16_units() {
+        assert_eq!(surrounding_utf16("say helo", "", 4, 0), (4, 0));
+        assert_eq!(surrounding_utf16("un ni\u{f1}o", " si", 5, 1), (4, 1));
+        assert_eq!(surrounding_utf16("\u{1f600}", "", 4, 0), (2, 0));
+        // More than there is, and half a character.
+        assert_eq!(surrounding_utf16("ab", "c", 9, 9), (2, 1));
+        assert_eq!(surrounding_utf16("a\u{f1}", "\u{f1}", 1, 1), (0, 0));
     }
 
     #[test]

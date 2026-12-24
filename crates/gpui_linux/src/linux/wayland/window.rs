@@ -818,6 +818,12 @@ enum FrameLoop {
 pub(crate) struct WaylandWindow(pub WaylandWindowStatePtr);
 pub enum ImeInput {
     InsertText(String),
+    /// Text in the place of so many bytes before and after the cursor.
+    ReplaceSurrounding {
+        before: u32,
+        after: u32,
+        text: String,
+    },
     SetMarkedText(String, Option<Range<usize>>),
     UnmarkText,
     DeleteText,
@@ -1571,6 +1577,27 @@ impl WaylandWindowStatePtr {
             match ime {
                 ImeInput::InsertText(text) => {
                     input_handler.replace_text_in_range(None, &text);
+                }
+                ImeInput::ReplaceSurrounding {
+                    before,
+                    after,
+                    text,
+                } => {
+                    let range = input_handler.selected_text_range(true).map(|selection| {
+                        let Range { start, end } = selection.range;
+                        // A UTF-16 unit is at least a byte.
+                        let ahead = end..end + after as usize;
+                        let text_before = input_handler.text_for_range(0..start, &mut None);
+                        let text_after = input_handler.text_for_range(ahead, &mut None);
+                        let (back, forward) = super::client::surrounding_utf16(
+                            &text_before.unwrap_or_default(),
+                            &text_after.unwrap_or_default(),
+                            before as usize,
+                            after as usize,
+                        );
+                        start - back..end + forward
+                    });
+                    input_handler.replace_text_in_range(range, &text);
                 }
                 ImeInput::SetMarkedText(text, new_selected_range) => {
                     input_handler.replace_and_mark_text_in_range(None, &text, new_selected_range);
