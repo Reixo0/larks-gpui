@@ -3758,6 +3758,13 @@ impl Window {
         self.platform_window.draw_behind_navigation_bar()
     }
 
+    /// Makes this window a dialog of another application's window, which that
+    /// application gave out as `handle` (xdg-foreign on Wayland), for as long
+    /// as this window lives. Returns `false` where the platform can't.
+    pub fn show_over_foreign(&self, handle: &str) -> bool {
+        self.platform_window.show_over_foreign(handle)
+    }
+
     /// How much of the bottom of this window the on-screen keyboard covers,
     /// once [`Window::handle_keyboard_inset`] succeeded.
     pub fn keyboard_inset(&self) -> crate::KeyboardInset {

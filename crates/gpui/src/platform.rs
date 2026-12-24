@@ -1434,6 +1434,10 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn on_keyboard_inset_changed(&self, _callback: Box<dyn FnMut()>) {}
     /// See [`Window::draw_behind_navigation_bar`].
     fn draw_behind_navigation_bar(&self) {}
+    /// See [`Window::show_over_foreign`].
+    fn show_over_foreign(&self, _handle: &str) -> bool {
+        false
+    }
     fn draw(&self, scene: &Scene);
     fn schedule_frame(&self) {}
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas>;

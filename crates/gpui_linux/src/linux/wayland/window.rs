@@ -19,6 +19,7 @@ use wayland_client::{
     Proxy,
     protocol::{wl_callback, wl_output, wl_seat, wl_surface},
 };
+use wayland_protocols::xdg::foreign::zv2::client::zxdg_imported_v2::ZxdgImportedV2;
 use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_surface_v1;
 use wayland_protocols::wp::viewporter::client::wp_viewport;
 use wayland_protocols::xdg::decoration::zv1::client::zxdg_toplevel_decoration_v1;
@@ -158,6 +159,8 @@ pub struct WaylandWindowState {
     window_controls: WindowControls,
     client_inset: Option<Pixels>,
     keyboard_inset_object: Option<LarksKeyboardInsetV1>,
+    /// The other application's window this one is a dialog of.
+    foreign_parent: Option<ZxdgImportedV2>,
     keyboard_inset: KeyboardInset,
     client_corner_radii: Corners<Pixels>,
     accesskit_adapter: Option<accesskit_unix::Adapter>,
@@ -682,6 +685,7 @@ impl WaylandWindowState {
             window_controls: WindowControls::default(),
             client_inset: None,
             keyboard_inset_object: None,
+            foreign_parent: None,
             keyboard_inset: KeyboardInset::default(),
             client_corner_radii: Corners::default(),
             accesskit_adapter: None,
@@ -851,6 +855,10 @@ impl Drop for WaylandWindow {
 
         if let Some(keyboard_inset) = &state.keyboard_inset_object {
             keyboard_inset.destroy();
+        }
+
+        if let Some(foreign_parent) = &state.foreign_parent {
+            foreign_parent.destroy();
         }
 
         // Destroy background effects, this has no dependencies.
@@ -2198,6 +2206,19 @@ impl PlatformWindow for WaylandWindow {
         {
             manager.set_behind_navigation(&state.surface);
         }
+    }
+
+    fn show_over_foreign(&self, handle: &str) -> bool {
+        let mut state = self.borrow_mut();
+        let Some(importer) = &state.globals.foreign_importer else {
+            return false;
+        };
+        let imported = importer.import_toplevel(handle.to_owned(), &state.globals.qh, ());
+        imported.set_parent_of(&state.surface);
+        if let Some(old) = state.foreign_parent.replace(imported) {
+            old.destroy();
+        }
+        true
     }
 
     fn keyboard_inset(&self) -> KeyboardInset {

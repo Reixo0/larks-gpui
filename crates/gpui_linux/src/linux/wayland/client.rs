@@ -44,6 +44,9 @@ use wayland_client::{
 use wayland_protocols::ext::background_effect::v1::client::{
     ext_background_effect_manager_v1, ext_background_effect_surface_v1,
 };
+use wayland_protocols::xdg::foreign::zv2::client::{
+    zxdg_imported_v2::ZxdgImportedV2, zxdg_importer_v2::ZxdgImporterV2,
+};
 use wayland_protocols::wp::pointer_gestures::zv1::client::{
     zwp_pointer_gesture_pinch_v1, zwp_pointer_gestures_v1,
 };
@@ -296,6 +299,7 @@ pub struct Globals {
     pub dialog: Option<xdg_wm_dialog_v1::XdgWmDialogV1>,
     pub system_bell: Option<xdg_system_bell_v1::XdgSystemBellV1>,
     pub insets_manager: Option<LarksInsetsManagerV1>,
+    pub foreign_importer: Option<ZxdgImporterV2>,
     pub executor: ForegroundExecutor,
     pub frame_ping: Ping,
 }
@@ -349,6 +353,7 @@ impl Globals {
             system_bell: globals.bind(&qh, 1..=1, ()).ok(),
             // Version 2 added the keyboard inset; version 1 has nothing GPUI uses.
             insets_manager: globals.bind(&qh, 2..=4, ()).ok(),
+            foreign_importer: globals.bind(&qh, 1..=1, ()).ok(),
             executor,
             qh,
             frame_ping,
@@ -1754,6 +1759,9 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for WaylandClientStat
 delegate_noop!(WaylandClientStatePtr: ignore xdg_activation_v1::XdgActivationV1);
 delegate_noop!(WaylandClientStatePtr: ignore xdg_system_bell_v1::XdgSystemBellV1);
 delegate_noop!(WaylandClientStatePtr: ignore LarksInsetsManagerV1);
+delegate_noop!(WaylandClientStatePtr: ignore ZxdgImporterV2);
+// The parent going away leaves this window on its own.
+delegate_noop!(WaylandClientStatePtr: ignore ZxdgImportedV2);
 delegate_noop!(WaylandClientStatePtr: ignore wl_compositor::WlCompositor);
 delegate_noop!(WaylandClientStatePtr: ignore wp_cursor_shape_device_v1::WpCursorShapeDeviceV1);
 delegate_noop!(WaylandClientStatePtr: ignore wp_cursor_shape_manager_v1::WpCursorShapeManagerV1);
