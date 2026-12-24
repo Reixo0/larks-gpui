@@ -479,8 +479,11 @@ impl Element for UniformList {
                     let item_height_f64 = item_height.to_f64();
                     let first_visible_element_ix =
                         ((scroll_top - padding.top.to_f64()) / item_height_f64).floor() as usize;
+                    // Content scrolls through the padding below, so what is
+                    // there shows too.
                     let last_visible_element_ix = ((scroll_top
-                        + padded_bounds.size.height.to_f64())
+                        + padded_bounds.size.height.to_f64()
+                        + padding.bottom.to_f64())
                         / item_height_f64)
                         .ceil() as usize;
 
@@ -862,6 +865,50 @@ mod test {
                 assert_eq!(view.visible_range, ix..ix + 10);
             })
         }
+    }
+
+    #[gpui::test]
+    fn test_items_show_in_the_bottom_padding(cx: &mut TestAppContext) {
+        use crate::{
+            Context, UniformListScrollHandle, Window, div, point, prelude::*, px, uniform_list,
+        };
+        use std::ops::Range;
+
+        struct TestView {
+            scroll_handle: UniformListScrollHandle,
+            visible_range: Range<usize>,
+        }
+
+        impl Render for TestView {
+            fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                uniform_list(
+                    "entries",
+                    20,
+                    cx.processor(|this, range: Range<usize>, _, _| {
+                        this.visible_range = range.clone();
+                        range.map(|ix| div().id(ix).h(px(20.0))).collect::<Vec<_>>()
+                    }),
+                )
+                .track_scroll(&self.scroll_handle)
+                .h(px(200.0))
+                .pb(px(60.0))
+            }
+        }
+
+        let (view, cx) = cx.add_window_view(|_, _| TestView {
+            scroll_handle: UniformListScrollHandle::new(),
+            visible_range: 0..0,
+        });
+        view.read_with(cx, |view, _| assert_eq!(view.visible_range, 0..10));
+
+        // At the end the last item is above the padding.
+        view.update(cx, |view, cx| {
+            let handle = view.scroll_handle.0.borrow().base_handle.clone();
+            handle.set_offset(point(px(0.0), px(-260.0)));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        view.read_with(cx, |view, _| assert_eq!(view.visible_range, 13..20));
     }
 
     #[gpui::test]
