@@ -2829,6 +2829,9 @@ pub struct TextInputConfiguration {
     /// Whether the region takes only digits: software keyboards show their
     /// number keys.
     pub digits: bool,
+    /// Whether the region takes a phone number: software keyboards show the
+    /// keys of a phone.
+    pub phone: bool,
 }
 
 /// Automatic capitalization applied by software keyboards.

@@ -196,6 +196,8 @@ fn content_type(configuration: &TextInputConfiguration) -> (ContentHint, Content
     };
     let purpose = if configuration.digits {
         ContentPurpose::Digits
+    } else if configuration.phone {
+        ContentPurpose::Phone
     } else {
         ContentPurpose::Normal
     };
