@@ -90,6 +90,7 @@ use xkbcommon::xkb::{self, KEYMAP_COMPILE_NO_FLAGS, Keycode};
 
 use super::{
     larks_insets::{LarksInsetsManagerV1, LarksKeyboardInsetV1, larks_keyboard_inset_v1},
+    larks_orientation::LarksOrientationManagerV1,
     display::{WaylandDisplay, refresh_interval_from_millihertz},
     window::{ImeInput, WaylandWindowStatePtr},
 };
@@ -305,6 +306,7 @@ pub struct Globals {
     pub dialog: Option<xdg_wm_dialog_v1::XdgWmDialogV1>,
     pub system_bell: Option<xdg_system_bell_v1::XdgSystemBellV1>,
     pub insets_manager: Option<LarksInsetsManagerV1>,
+    pub orientation_manager: Option<LarksOrientationManagerV1>,
     pub foreign_importer: Option<ZxdgImporterV2>,
     pub executor: ForegroundExecutor,
     pub frame_ping: Ping,
@@ -360,6 +362,7 @@ impl Globals {
             system_bell: globals.bind(&qh, 1..=1, ()).ok(),
             // Version 2 added the keyboard inset; version 1 has nothing GPUI uses.
             insets_manager: globals.bind(&qh, 2..=4, ()).ok(),
+            orientation_manager: globals.bind(&qh, 1..=1, ()).ok(),
             foreign_importer: globals.bind(&qh, 1..=1, ()).ok(),
             executor,
             qh,
@@ -1791,6 +1794,7 @@ delegate_noop!(WaylandClientStatePtr: ignore wp_viewporter::WpViewporter);
 delegate_noop!(WaylandClientStatePtr: ignore wp_viewport::WpViewport);
 delegate_noop!(WaylandClientStatePtr: ignore zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1);
 delegate_noop!(WaylandClientStatePtr: ignore zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1);
+delegate_noop!(WaylandClientStatePtr: ignore LarksOrientationManagerV1);
 
 impl Dispatch<WlCallback, ObjectId> for WaylandClientStatePtr {
     fn event(

@@ -37,6 +37,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1;
 
 use crate::linux::wayland::{
     larks_insets::{LarksKeyboardInsetV1, larks_keyboard_inset_v1},
+    larks_orientation::Orientation,
     display::WaylandDisplay,
     serial::SerialKind,
 };
@@ -2224,6 +2225,18 @@ impl PlatformWindow for WaylandWindow {
         } else if let Some(manager) = &state.globals.idle_inhibit_manager {
             state.idle_inhibitor =
                 Some(manager.create_inhibitor(&state.surface, &state.globals.qh, ()));
+        }
+    }
+
+    fn hold_upright(&self, on: bool) {
+        let state = self.borrow();
+        if let Some(manager) = &state.globals.orientation_manager {
+            let orientation = if on {
+                Orientation::Portrait
+            } else {
+                Orientation::Unspecified
+            };
+            manager.set_orientation(&state.surface, orientation);
         }
     }
 

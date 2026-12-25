@@ -2,6 +2,7 @@ mod client;
 mod clipboard;
 mod cursor;
 mod larks_insets;
+mod larks_orientation;
 mod display;
 mod popup;
 mod serial;

@@ -1552,6 +1552,7 @@ pub struct Window {
     pub(crate) rendered_entity_stack: Vec<EntityId>,
     pub(crate) element_offset_stack: Vec<Point<Pixels>>,
     pub(crate) element_opacity: f32,
+    text_transformation: TransformationMatrix,
     pub(crate) content_mask_stack: Vec<ContentMask<Pixels>>,
     pub(crate) requested_autoscroll: Option<Bounds<Pixels>>,
     pub(crate) cull: crate::cull::Cull,
@@ -2841,6 +2842,7 @@ impl Window {
             element_offset_stack: Vec::new(),
             content_mask_stack: Vec::new(),
             element_opacity: 1.0,
+            text_transformation: TransformationMatrix::unit(),
             requested_autoscroll: None,
             cull: crate::cull::Cull::default(),
             last_text_input_configuration: None,
@@ -3763,6 +3765,38 @@ impl Window {
     /// or the window closes.
     pub fn keep_screen_on(&self, on: bool) {
         self.platform_window.keep_screen_on(on)
+    }
+
+    /// Asks a phone to keep its display upright while this window is in front,
+    /// however it is held and whatever its rotation lock says, as a camera
+    /// does. It holds until it is taken back or the window closes.
+    pub fn hold_upright(&self, on: bool) {
+        self.platform_window.hold_upright(on)
+    }
+
+    /// Paints the text `paint` paints turned `angle` clockwise around
+    /// `center`. Only its glyphs turn: not emoji, underlines or backgrounds.
+    pub fn with_turned_text<R>(
+        &mut self,
+        angle: crate::Radians,
+        center: Point<Pixels>,
+        paint: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let center = center.scale(self.scale_factor());
+        let turned = TransformationMatrix::unit()
+            .translate(center)
+            .rotate(angle)
+            .translate(center.map(|value| ScaledPixels(-value.0)));
+        let before = std::mem::replace(&mut self.text_transformation, turned);
+        let result = paint(self);
+        self.text_transformation = before;
+        result
+    }
+
+    /// Whether text is painted turned, elsewhere than it is laid out. The
+    /// scene leaves out what is clipped.
+    pub(crate) fn text_is_turned(&self) -> bool {
+        self.text_transformation != TransformationMatrix::unit()
     }
 
     /// Makes this window a dialog of another application's window, which that
@@ -6005,7 +6039,7 @@ impl Window {
                     content_mask,
                     color: color.opacity(element_opacity),
                     tile,
-                    transformation: TransformationMatrix::unit(),
+                    transformation: self.text_transformation,
                 });
             } else {
                 self.next_frame.scene.insert_primitive(MonochromeSprite {
@@ -6015,7 +6049,7 @@ impl Window {
                     content_mask,
                     color: color.opacity(element_opacity),
                     tile,
-                    transformation: TransformationMatrix::unit(),
+                    transformation: self.text_transformation,
                 });
             }
         }
