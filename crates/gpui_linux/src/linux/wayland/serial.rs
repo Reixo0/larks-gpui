@@ -65,8 +65,8 @@ impl SerialTracker {
         self.update_with_focused_surface(kind, value, None);
     }
 
-    /// Like [`Self::update`], but for key and pointer presses also records the surface
-    /// that had focus, which activation token requests must name alongside the serial.
+    /// Like [`Self::update`], but for key and pointer presses and touches also records
+    /// the surface that had focus or was touched, which activation token requests must name alongside the serial.
     pub fn update_with_focused_surface(
         &mut self,
         kind: SerialKind,
@@ -75,7 +75,10 @@ impl SerialTracker {
     ) {
         let serial = Serial(value);
 
-        if matches!(&kind, SerialKind::KeyPress | SerialKind::MousePress) {
+        if matches!(
+            &kind,
+            SerialKind::KeyPress | SerialKind::MousePress | SerialKind::Touch
+        ) {
             self.latest_press = Some(Press {
                 serial,
                 focused_surface,
@@ -153,7 +156,7 @@ mod tests {
         serial_tracker.update(SerialKind::Touch, 3783);
 
         assert_eq!(raw_selection_serial(&serial_tracker), Some(3783));
-        // A touch names no surface, so it asks for no activation.
+        // Without the surface it was on, it cannot ask for activation.
         assert!(serial_tracker.activation_context().is_none());
     }
 
