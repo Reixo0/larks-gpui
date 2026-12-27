@@ -1,3 +1,4 @@
+mod color_glyph;
 mod cosmic_text_system;
 mod shader_modules;
 mod wgpu_atlas;

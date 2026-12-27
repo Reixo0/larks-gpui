@@ -31,7 +31,11 @@ parking_lot.workspace = true
 profiling.workspace = true
 raw-window-handle.workspace = true
 smallvec.workspace = true
+# The version swash uses.
+skrifa = "0.44"
 swash.workspace = true
+# The version resvg uses.
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
 ttf-parser = "0.25"
 unicode-bidi.workspace = true
 unicode-segmentation.workspace = true

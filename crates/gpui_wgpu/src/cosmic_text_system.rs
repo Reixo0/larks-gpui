@@ -594,6 +594,20 @@ impl CosmicTextSystemState {
             params.subpixel_variant.y as f32 / SUBPIXEL_VARIANTS_Y as f32 / params.scale_factor,
         );
 
+        let glyph_id: u16 = params.glyph_id.0.try_into()?;
+        if params.is_emoji
+            && let Some(face) = self.font_system.db().face(loaded_font.font.id())
+            && let Result::Ok(font) = skrifa::FontRef::from_index(font_ref.data, face.index)
+            && let Some(image) = crate::color_glyph::render(
+                &font,
+                glyph_id,
+                pixel_size * params.scale_factor,
+                (subpixel_offset.x, subpixel_offset.y),
+            )
+        {
+            return Ok(Some(image));
+        }
+
         let mut scaler = self
             .swash_scale_context
             .builder(font_ref)
@@ -622,7 +636,6 @@ impl CosmicTextSystemState {
             renderer.format(Format::Alpha).offset(subpixel_offset);
         }
 
-        let glyph_id: u16 = params.glyph_id.0.try_into()?;
         Ok(renderer.render(&mut scaler, glyph_id))
     }
 
