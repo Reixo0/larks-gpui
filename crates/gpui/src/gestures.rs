@@ -133,13 +133,24 @@ pub struct GestureTuning {
     pub min_fling_velocity: f32,
 }
 
+/// Android's long press.
+const LONG_PRESS: Duration = Duration::from_millis(400);
+
+static CHOSEN_LONG_PRESS: std::sync::OnceLock<fn() -> Duration> = std::sync::OnceLock::new();
+
+/// Has every touch ask `chosen` how long the user wants a long press to
+/// take, in place of [`GestureTuning::long_press_duration`].
+pub fn follow_long_press(chosen: fn() -> Duration) {
+    CHOSEN_LONG_PRESS.get_or_init(|| chosen);
+}
+
 impl Default for GestureTuning {
     fn default() -> Self {
         Self {
             touch_slop: px(8.),
             multi_tap_interval: Duration::from_millis(400),
             multi_tap_slop: px(16.),
-            long_press_duration: Duration::from_millis(500),
+            long_press_duration: LONG_PRESS,
             scroll_physics: ScrollPhysics::ios(),
             min_fling_velocity: 50.,
         }
@@ -641,6 +652,12 @@ impl Momentum {
 }
 
 impl TouchGestureRecognizer {
+    fn long_press_duration(&self) -> Duration {
+        CHOSEN_LONG_PRESS
+            .get()
+            .map_or(self.tuning.long_press_duration, |chosen| chosen())
+    }
+
     pub(crate) fn new(tuning: GestureTuning) -> Self {
         Self {
             tuning,
@@ -729,7 +746,7 @@ impl TouchGestureRecognizer {
                     } else {
                         self.state = TouchGestureState::Pending {
                             touch,
-                            deadline: now + self.tuning.long_press_duration,
+                            deadline: now + self.long_press_duration(),
                             long_press_offered: false,
                             touch_drag_offered: false,
                         };
