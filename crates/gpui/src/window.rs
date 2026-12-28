@@ -1575,6 +1575,8 @@ pub struct Window {
     pub(crate) focus_lost_listeners: SingleSubscriberSet<AnyObserver>,
     focus_lost_path: SmallVec<[FocusId; 8]>,
     default_prevented: bool,
+    /// Which way the touch drag being offered was claimed for.
+    touch_drag_axis: Option<crate::Axis>,
     mouse_position: Point<Pixels>,
     mouse_hit_test: HitTest,
     modifiers: Modifiers,
@@ -2860,6 +2862,7 @@ impl Window {
             focus_lost_listeners: SingleSubscriberSet::new(),
             focus_lost_path: SmallVec::new(),
             default_prevented: true,
+            touch_drag_axis: None,
             mouse_position,
             mouse_hit_test: HitTest::default(),
             modifiers,
@@ -4296,6 +4299,14 @@ impl Window {
     /// Call to prevent the default action of an event. Currently only used to prevent
     /// parent elements from becoming focused on mouse down.
     pub fn prevent_default(&mut self) {
+        self.default_prevented = true;
+    }
+
+    /// Claims the touch drag being offered, but only if the finger goes along
+    /// `axis`: once it leaves the touch slop another way, the claim ends with
+    /// a cancelled event and the touch scrolls. Until then no movement comes.
+    pub fn claim_touch_drag_along(&mut self, axis: crate::Axis) {
+        self.touch_drag_axis = Some(axis);
         self.default_prevented = true;
     }
 
@@ -7241,13 +7252,14 @@ impl Window {
                 self.mouse_position = touch_drag.start_position;
                 cx.propagate_event = true;
                 self.default_prevented = false;
+                self.touch_drag_axis = None;
                 let started = touch_drag.phase == crate::TouchPhase::Started;
                 if !self.rendered_frame.touch_drag_listeners.is_empty() {
                     self.dispatch_mouse_event(&touch_drag, cx);
                 }
                 if started {
                     self.touch_gestures
-                        .resolve_touch_drag(self.default_prevented);
+                        .resolve_touch_drag(self.default_prevented, self.touch_drag_axis);
                 }
             }
             RecognizedTouchGesture::LongPress(long_press) => {

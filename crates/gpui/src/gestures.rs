@@ -596,9 +596,12 @@ enum TouchGestureState {
     /// A touch an element claimed as a free drag. `tap` holds while it has
     /// stayed within `touch_slop`: released then, it is also a tap, so an
     /// element that drags (a zoomed photo) still gets taps and double taps.
+    /// `along` holds until the touch leaves the slop, when the claim was only
+    /// for movement along that axis.
     TouchDragging {
         touch: ActiveTouch,
         tap: bool,
+        along: Option<Axis>,
     },
 }
 
@@ -846,7 +849,48 @@ impl TouchGestureRecognizer {
                     }));
                     self.state = TouchGestureState::LongPressing(touch);
                 }
-                TouchGestureState::TouchDragging { mut touch, tap } if touch.id == event.id => {
+                TouchGestureState::TouchDragging {
+                    mut touch,
+                    tap,
+                    along: Some(axis),
+                } if touch.id == event.id => {
+                    let accumulated = event.position - touch.start_position;
+                    if accumulated.magnitude() <= f64::from(self.tuning.touch_slop) {
+                        touch.velocity_tracker.push(now, event.position);
+                        touch.last_position = event.position;
+                        self.state = TouchGestureState::TouchDragging {
+                            touch,
+                            tap,
+                            along: Some(axis),
+                        };
+                    } else if dominant_axis(accumulated) == axis {
+                        self.state = TouchGestureState::TouchDragging {
+                            touch,
+                            tap: false,
+                            along: None,
+                        };
+                        return self.handle_event_at(event, now);
+                    } else {
+                        // Not the claimed way: the touch is a pan after all.
+                        recognized.push(RecognizedTouchGesture::TouchDrag(TouchDragEvent {
+                            phase: TouchPhase::Cancelled,
+                            start_position: touch.start_position,
+                            position: touch.start_position,
+                        }));
+                        self.state = TouchGestureState::Pending {
+                            touch,
+                            deadline: now,
+                            long_press_offered: true,
+                            touch_drag_offered: true,
+                        };
+                        recognized.extend(self.handle_event_at(event, now));
+                    }
+                }
+                TouchGestureState::TouchDragging {
+                    mut touch,
+                    tap,
+                    along: None,
+                } if touch.id == event.id => {
                     touch.last_position = event.position;
                     let tap = tap
                         && (event.position - touch.start_position).magnitude()
@@ -856,7 +900,11 @@ impl TouchGestureRecognizer {
                         start_position: touch.start_position,
                         position: event.position,
                     }));
-                    self.state = TouchGestureState::TouchDragging { touch, tap };
+                    self.state = TouchGestureState::TouchDragging {
+                        touch,
+                        tap,
+                        along: None,
+                    };
                 }
                 other => self.state = other,
             },
@@ -945,7 +993,7 @@ impl TouchGestureRecognizer {
                         position: event.position,
                     }));
                 }
-                TouchGestureState::TouchDragging { touch, tap } if touch.id == event.id => {
+                TouchGestureState::TouchDragging { touch, tap, .. } if touch.id == event.id => {
                     recognized.push(RecognizedTouchGesture::TouchDrag(TouchDragEvent {
                         phase: TouchPhase::Ended,
                         start_position: touch.start_position,
@@ -1097,7 +1145,7 @@ impl TouchGestureRecognizer {
         }))
     }
 
-    pub(crate) fn resolve_touch_drag(&mut self, claimed: bool) {
+    pub(crate) fn resolve_touch_drag(&mut self, claimed: bool, along: Option<Axis>) {
         if !claimed {
             return;
         }
@@ -1107,7 +1155,11 @@ impl TouchGestureRecognizer {
                 touch,
                 touch_drag_offered: true,
                 ..
-            } => TouchGestureState::TouchDragging { touch, tap: true },
+            } => TouchGestureState::TouchDragging {
+                touch,
+                tap: true,
+                along,
+            },
             other => other,
         };
     }
@@ -2324,7 +2376,7 @@ mod tests {
         };
         assert_eq!(started.phase, TouchPhase::Started);
         assert_eq!(started.start_position, point(px(10.), px(20.)));
-        recognizer.resolve_touch_drag(true);
+        recognizer.resolve_touch_drag(true, None);
 
         let moved = recognizer.handle_event_at(
             &touch_event(touch, TouchPhase::Moved, 40., 50.),
@@ -2348,13 +2400,55 @@ mod tests {
     }
 
     #[test]
+    fn a_drag_claimed_along_one_axis_pans_the_other_way() {
+        let touch = TouchId(1);
+        let now = Instant::now();
+        let run = |points: &[(f32, f32)]| {
+            let mut recognizer = TouchGestureRecognizer::new(GestureTuning::default());
+            recognizer.handle_event_at(&touch_event(touch, TouchPhase::Started, 10., 20.), now);
+            assert!(recognizer.offer_touch_drag(touch).is_some());
+            recognizer.resolve_touch_drag(true, Some(Axis::Horizontal));
+            let mut all = Vec::new();
+            for (ix, (x, y)) in points.iter().enumerate() {
+                let phase = if ix + 1 == points.len() {
+                    TouchPhase::Ended
+                } else {
+                    TouchPhase::Moved
+                };
+                for gesture in recognizer.handle_event_at(&touch_event(touch, phase, *x, *y), now) {
+                    all.push(match gesture {
+                        RecognizedTouchGesture::TouchDrag(drag) => ("drag", drag.phase),
+                        RecognizedTouchGesture::Scroll(scroll) => ("scroll", scroll.touch_phase),
+                        RecognizedTouchGesture::Tap { .. } => ("tap", TouchPhase::Ended),
+                        RecognizedTouchGesture::LongPress(press) => ("press", press.phase),
+                    });
+                }
+            }
+            all
+        };
+        use TouchPhase::{Cancelled, Ended, Moved, Started};
+        // Sideways, then up as well: it stays the drag.
+        assert_eq!(
+            run(&[(14., 20.), (30., 22.), (40., 90.), (40., 90.)]),
+            [("drag", Moved), ("drag", Moved), ("drag", Ended)]
+        );
+        // Up, then sideways as well: it stays a pan.
+        assert_eq!(
+            run(&[(10., 16.), (12., 0.), (60., 0.), (60., 0.)]),
+            [("drag", Cancelled), ("scroll", Started), ("scroll", Moved), ("scroll", Ended)]
+        );
+        // Released in place: a tap for the element.
+        assert_eq!(run(&[(12., 20.), (12., 20.)]), [("drag", Ended), ("tap", Ended)]);
+    }
+
+    #[test]
     fn unclaimed_touch_drag_remains_a_pan_candidate() {
         let mut recognizer = TouchGestureRecognizer::new(GestureTuning::default());
         let touch = TouchId(1);
         let now = Instant::now();
         recognizer.handle_event_at(&touch_event(touch, TouchPhase::Started, 0., 0.), now);
         assert!(recognizer.offer_touch_drag(touch).is_some());
-        recognizer.resolve_touch_drag(false);
+        recognizer.resolve_touch_drag(false, None);
 
         let moved = recognizer.handle_event_at(
             &touch_event(touch, TouchPhase::Moved, 20., 0.),
