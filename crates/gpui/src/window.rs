@@ -1577,9 +1577,9 @@ pub struct Window {
     default_prevented: bool,
     /// Which way the touch drag being offered was claimed for.
     touch_drag_axis: Option<crate::Axis>,
-    mouse_position: Point<Pixels>,
+    pub(crate) mouse_position: Point<Pixels>,
     mouse_hit_test: HitTest,
-    modifiers: Modifiers,
+    pub(crate) modifiers: Modifiers,
     capslock: Capslock,
     scale_factor: f32,
     /// How many screen units one of this window's own is: [`app_zoom`] when
@@ -1608,7 +1608,8 @@ pub struct Window {
     touch_gestures: TouchGestureRecognizer,
     /// Whether the scroll containers under a fling step moved their content,
     /// `None` until one of them reports.
-    fling_step_moved: Option<bool>,
+    pub(crate) fling_step_moved: Option<bool>,
+    pub(crate) wheel: crate::wheel::WheelGlide,
     touch_prediction_enabled: bool,
     long_press_timer: Option<Task<()>>,
     long_press_capture: Option<EntityId>,
@@ -2890,6 +2891,7 @@ impl Window {
                     .map_or_else(GestureTuning::default, |gestures| gestures.tuning()),
             ),
             fling_step_moved: None,
+            wheel: Default::default(),
             touch_prediction_enabled: true,
             long_press_timer: None,
             long_press_capture: None,
@@ -6971,6 +6973,26 @@ impl Window {
         } else {
             event.zoomed(self.zoom.recip())
         };
+        self.dispatch_unzoomed_event(event, cx)
+    }
+
+    /// The pointer is at `position`, without an event that says so.
+    pub(crate) fn point_at(&mut self, position: Point<Pixels>) {
+        self.mouse_position = position;
+        self.mouse_hit_test = self.rendered_frame.hit_test(position);
+    }
+
+    pub(crate) fn dispatch_unzoomed_event(
+        &mut self,
+        event: PlatformInput,
+        cx: &mut App,
+    ) -> DispatchEventResult {
+        if self.glide_wheel(&event, cx) {
+            return DispatchEventResult {
+                propagate: cx.propagate_event,
+                default_prevented: self.default_prevented,
+            };
+        }
         #[cfg(feature = "profiler")]
         self.window_profiler.begin_input(event.kind_name());
         let update_count_before = self.invalidator.update_count();

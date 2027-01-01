@@ -62,6 +62,7 @@ mod taffy;
 mod text_system;
 mod util;
 mod view;
+mod wheel;
 mod window;
 
 #[cfg(feature = "profiler")]
